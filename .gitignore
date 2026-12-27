@@ -1,0 +1,21 @@
+# 构建产物
+build/
+*.app/
+*.o
+*.dSYM/
+
+# macOS
+.DS_Store
+._*
+
+# Swift
+.swiftpm/
+.build/
+*.xcodeproj/xcuserdata/
+DerivedData/
+
+# 临时
+/tmp/
+*.log
+# 测试入口副本（由 safety_test.swift 复制生成）
+Tests/main.swift
