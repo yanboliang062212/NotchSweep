@@ -841,6 +841,11 @@ struct GuideSheet: View {
     }
 }
 
+struct JellyValues {
+    var sx: Double = 1
+    var sy: Double = 1
+}
+
 enum GlassShapeKind { case rounded, capsule, circle }
 
 struct GlassButton: ButtonStyle {
@@ -878,9 +883,26 @@ struct GlassButton: ButtonStyle {
                 sh.stroke(LinearGradient(colors: [tint.opacity(borderTop), tint.opacity(0.06)],
                                          startPoint: .top, endPoint: .bottom), lineWidth: 0.7)
             }
-            .scaleEffect(pressed ? 0.965 : 1.0)
-            .animation(.spring(response: 0.26, dampingFraction: 0.72), value: pressed)
             .animation(.easeOut(duration: 0.14), value: hovered)
+            .keyframeAnimator(initialValue: JellyValues(), trigger: state.jelly[key] ?? 0) { view, v in
+                view.scaleEffect(x: v.sx, y: v.sy, anchor: .center)
+            } keyframes: { _ in
+                KeyframeTrack(\.sx) {
+                    CubicKeyframe(1.14, duration: 0.085)
+                    SpringKeyframe(0.93, duration: 0.20, spring: .bouncy(duration: 0.34, extraBounce: 0.42))
+                    SpringKeyframe(1.05, duration: 0.17, spring: .bouncy(duration: 0.30, extraBounce: 0.34))
+                    SpringKeyframe(1.0, duration: 0.24, spring: .smooth(duration: 0.26))
+                }
+                KeyframeTrack(\.sy) {
+                    CubicKeyframe(0.84, duration: 0.085)
+                    SpringKeyframe(1.12, duration: 0.20, spring: .bouncy(duration: 0.34, extraBounce: 0.42))
+                    SpringKeyframe(0.96, duration: 0.17, spring: .bouncy(duration: 0.30, extraBounce: 0.34))
+                    SpringKeyframe(1.0, duration: 0.24, spring: .smooth(duration: 0.26))
+                }
+            }
+            .onChange(of: pressed) { _, isDown in
+                if isDown { state.poke(key) }
+            }
             .onHover { on in
                 if on { state.hoveredButton = key }
                 else if state.hoveredButton == key { state.hoveredButton = nil }

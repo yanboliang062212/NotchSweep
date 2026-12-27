@@ -196,6 +196,11 @@ final class AppState: ObservableObject {
     @Published var lastScan: Date? = nil
     @Published var hovered: URL? = nil
     @Published var hoveredButton: String? = nil
+    @Published var jelly: [String: Int] = [:]
+
+    func poke(_ key: String) {
+        jelly[key, default: 0] += 1
+    }
     @Published var isPinned = false
 
     var onGeometryChange: (() -> Void)?

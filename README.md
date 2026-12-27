@@ -8,6 +8,7 @@
 
 - **灵动岛式交互** — 悬停刘海展开，移开收起；点击刘海可展开并钉住
 - **Liquid Glass 黑灰毛玻璃** — `NSVisualEffectView` 真实背景模糊，渐变描边与顶部光泽，全部按钮统一玻璃质感
+- **果冻按压动效** — 按下先压扁、再反向过冲抖两下回位（squash & stretch 关键帧动画），每个按钮独立触发互不干扰
 - **三档风险分级** — 每一项都标注低 / 中 / 高风险，并给出**具体原因**，不是只贴标签
 - **只读扫描** — 扫描阶段不改动任何文件
 - **只进废纸篓** — 删除全部走系统废纸篓 API，随时可「放回原处」恢复
@@ -109,6 +110,7 @@ swiftc -swift-version 5 -o /tmp/t Sources/Model.swift Tests/main.swift && /tmp/t
 | 风险 | 三档判定、运行中/近期活动上调、全选排除高风险、QQ音乐/WorkBuddy/Photoshop/Keynote 误判回归 |
 | 几何 | 悬停热区覆盖刘海、收起态与刘海等宽等高、展开态贴顶、内容避开刘海遮挡区 |
 | 只读 | 扫描前后对全部文件做快照，验证零改动零删除 |
+| 果冻动效 | 触发器独立计数、按钮间互不干扰、形变体积近似守恒、四阶段方向正确、总时长合理 |
 
 ## 已知限制
 
@@ -123,7 +125,8 @@ swiftc -swift-version 5 -o /tmp/t Sources/Model.swift Tests/main.swift && /tmp/t
 - **窗口层级**：`isFloatingPanel = true` 会把 `level` 重置为 `floating(3)`，低于菜单栏(24)导致面板不可见。必须先设 `isFloatingPanel = false`，再在所有属性配置**之后**设 `level`。
 - **贴顶**：override `constrainFrameRect(_:to:)` 返回原 rect，否则 AppKit 会把窗口推离菜单栏区域。
 - **毛玻璃对比度**：`NSVisualEffectView` 需强制 `.darkAqua` 外观，否则亮壁纸下白字对比度不足。本项目实测各区域 ≥ 4.8:1。
-- **`@State` 宏**：仅有 Command Line Tools 时 SwiftUI 宏插件缺失，改用 `ObservableObject` 管理悬停态。
+- **`@State` 宏**：仅有 Command Line Tools 时 SwiftUI 宏插件缺失，改用 `ObservableObject` 管理悬停态与果冻触发计数。
+- **果冻动效**：`keyframeAnimator` 的 `trigger` 需要每次点击都变化，用 `AppState.jelly[key]` 计数器驱动；按钮 key 必须唯一，否则多个按钮会一起抖。横向与纵向关键帧反向变化以保持面积近似守恒，才有果冻感而非单纯缩放。
 
 ## 免责声明
 
