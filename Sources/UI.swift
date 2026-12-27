@@ -92,13 +92,14 @@ struct RootView: View {
 
             if s.expanded {
                 ExpandedView()
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.riseIn)
             } else {
                 CollapsedView()
+                    .transition(.opacity)
             }
         }
         .frame(width: s.panelW, height: s.panelH)
-        .animation(.spring(response: 0.40, dampingFraction: 0.84), value: s.expanded)
+        .animation(s.expanded ? .easeOut(duration: 0.34) : .easeIn(duration: 0.22), value: s.expanded)
         .preferredColorScheme(.dark)
     }
 }
@@ -122,21 +123,34 @@ struct ExpandedView: View {
             header
             hero
             Divider().overlay(Color.white.opacity(0.07)).padding(.horizontal, 20)
-            if s.hasScanned {
-                controls
-                riskStrip
-                list
-                footer
-            } else {
-                emptyState
+            Group {
+                if s.hasScanned {
+                    VStack(spacing: 0) {
+                        controls
+                        riskStrip
+                        list
+                        footer
+                    }
+                    .transition(.riseIn)
+                } else {
+                    emptyState
+                        .transition(.riseIn)
+                }
             }
+            .animation(s.hasScanned ? .easeOut(duration: 0.34) : .easeIn(duration: 0.22), value: s.hasScanned)
         }
         .frame(width: s.panelW, height: s.panelH)
         .overlay {
-            if s.showGuide { GuideSheet() }
-            if s.showConfirm { ConfirmSheet() }
-            if s.working { WorkingSheet() }
-            if s.showResult { ResultSheet() }
+            ZStack {
+                if s.showGuide { GuideSheet().transition(.opacity) }
+                if s.showConfirm { ConfirmSheet().transition(.opacity) }
+                if s.working { WorkingSheet().transition(.opacity) }
+                if s.showResult { ResultSheet().transition(.opacity) }
+            }
+            .animation(s.showGuide ? .easeOut(duration: 0.34) : .easeIn(duration: 0.22), value: s.showGuide)
+            .animation(s.showConfirm ? .easeOut(duration: 0.34) : .easeIn(duration: 0.22), value: s.showConfirm)
+            .animation(s.working ? .easeOut(duration: 0.28) : .easeIn(duration: 0.20), value: s.working)
+            .animation(s.showResult ? .easeOut(duration: 0.34) : .easeIn(duration: 0.22), value: s.showResult)
         }
     }
 
@@ -679,6 +693,7 @@ struct ConfirmSheet: View {
             }
             .padding(18)
             .frame(width: s.panelW - 40)
+            .transition(.riseIn)
             .background {
                 LiquidGlass(shape: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 20, style: .continuous), tint: 0.80)
             }
@@ -707,6 +722,7 @@ struct WorkingSheet: View {
                     .foregroundStyle(.white.opacity(0.32))
             }
             .padding(.vertical, 28).padding(.horizontal, 34)
+            .transition(.riseIn)
             .background {
                 LiquidGlass(shape: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 20, style: .continuous), tint: 0.80)
             }
@@ -741,6 +757,7 @@ struct ResultSheet: View {
             }
             .padding(20)
             .frame(width: s.panelW - 60)
+            .transition(.riseIn)
             .background {
                 LiquidGlass(shape: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 20, style: .continuous), tint: 0.80)
             }
@@ -833,11 +850,29 @@ struct GuideSheet: View {
             }
             .padding(18)
             .frame(width: s.panelW - 32, height: s.panelH - 70)
+            .transition(.riseIn)
             .background {
                 LiquidGlass(shape: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: 20, style: .continuous), tint: 0.80)
             }
         }
         .frame(width: s.panelW, height: s.panelH)
+    }
+}
+
+struct RiseModifier: ViewModifier {
+    var t: Double
+    func body(content: Content) -> some View {
+        content.scaleEffect(1 - 0.03 * t).offset(y: 8 * t)
+    }
+}
+
+extension AnyTransition {
+    static var riseIn: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .modifier(active: RiseModifier(t: 1),
+                                                         identity: RiseModifier(t: 0))),
+            removal: .opacity
+        )
     }
 }
 

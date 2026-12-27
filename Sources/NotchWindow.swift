@@ -161,8 +161,10 @@ final class NotchController: NSObject {
         state.panelH = target.height
         panel.hasShadow = expanded
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.34
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0.24, 1.0)
+            ctx.duration = self.expanded ? 0.42 : 0.26
+            ctx.timingFunction = self.expanded
+                ? CAMediaTimingFunction(controlPoints: 0.16, 0.84, 0.28, 1.0)
+                : CAMediaTimingFunction(controlPoints: 0.40, 0.00, 0.90, 0.60)
             ctx.allowsImplicitAnimation = true
             self.panel.animator().setFrame(target, display: true)
         }
