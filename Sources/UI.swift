@@ -883,6 +883,11 @@ struct GlassButton: ButtonStyle {
                 sh.stroke(LinearGradient(colors: [tint.opacity(borderTop), tint.opacity(0.06)],
                                          startPoint: .top, endPoint: .bottom), lineWidth: 0.7)
             }
+            .overlay {
+                if (state.ripple[key] ?? 0) > 0 {
+                    WaterRipple(trigger: state.ripple[key] ?? 0, tint: tint, shape: sh)
+                }
+            }
             .animation(.easeOut(duration: 0.14), value: hovered)
             .keyframeAnimator(initialValue: JellyValues(), trigger: state.jelly[key] ?? 0) { view, v in
                 view.scaleEffect(x: v.sx, y: v.sy, anchor: .center)
@@ -907,5 +912,102 @@ struct GlassButton: ButtonStyle {
                 if on { state.hoveredButton = key }
                 else if state.hoveredButton == key { state.hoveredButton = nil }
             }
+    }
+}
+
+struct RippleState {
+    var s: Double = 0.03
+    var a: Double = 0
+    var ph: Double = 0
+    var am: Double = 0.055
+}
+
+struct WaveCircle: Shape {
+    var phase: Double
+    var amplitude: Double
+    var lobes: Double = 5
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(phase, amplitude) }
+        set { phase = newValue.first; amplitude = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let base = min(rect.width, rect.height) / 2
+        var p = Path()
+        let steps = 48
+        for i in 0...steps {
+            let t = Double(i) / Double(steps) * 2 * .pi
+            let r = base * (1 + amplitude * sin(lobes * t + phase))
+            let pt = CGPoint(x: c.x + r * cos(t), y: c.y + r * sin(t))
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct WaterRipple: View {
+    var trigger: Int
+    var tint: Color
+    var shape: AnyShape
+
+    var body: some View {
+        GeometryReader { g in
+            let d = max(g.size.width, g.size.height) * 1.4
+            ZStack {
+                Circle()
+                    .fill(tint)
+                    .frame(width: d, height: d)
+                    .keyframeAnimator(initialValue: RippleState(), trigger: trigger) { v, k in
+                        v.scaleEffect(k.s).opacity(k.a)
+                    } keyframes: { _ in
+                        KeyframeTrack(\.s) {
+                            CubicKeyframe(0.55, duration: 0.18)
+                            CubicKeyframe(1.0, duration: 0.34)
+                        }
+                        KeyframeTrack(\.a) {
+                            LinearKeyframe(0.15, duration: 0.05)
+                            CubicKeyframe(0.06, duration: 0.24)
+                            CubicKeyframe(0.0, duration: 0.23)
+                        }
+                    }
+
+                Color.clear
+                    .frame(width: d, height: d)
+                    .keyframeAnimator(initialValue: RippleState(), trigger: trigger) { _, k in
+                        WaveCircle(phase: k.ph, amplitude: k.am)
+                            .stroke(tint, lineWidth: 1.6)
+                            .frame(width: d, height: d)
+                            .scaleEffect(k.s)
+                            .opacity(k.a)
+                    } keyframes: { _ in
+                        KeyframeTrack(\.s) {
+                            CubicKeyframe(0.5, duration: 0.18)
+                            CubicKeyframe(0.84, duration: 0.22)
+                            CubicKeyframe(1.0, duration: 0.26)
+                        }
+                        KeyframeTrack(\.a) {
+                            LinearKeyframe(0.62, duration: 0.05)
+                            CubicKeyframe(0.34, duration: 0.26)
+                            CubicKeyframe(0.0, duration: 0.35)
+                        }
+                        KeyframeTrack(\.ph) {
+                            LinearKeyframe(0.0, duration: 0.05)
+                            CubicKeyframe(2.2, duration: 0.30)
+                            CubicKeyframe(4.4, duration: 0.31)
+                        }
+                        KeyframeTrack(\.am) {
+                            LinearKeyframe(0.075, duration: 0.10)
+                            CubicKeyframe(0.040, duration: 0.28)
+                            CubicKeyframe(0.012, duration: 0.28)
+                        }
+                    }
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .clipShape(shape)
+        }
+        .allowsHitTesting(false)
     }
 }

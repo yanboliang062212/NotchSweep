@@ -197,9 +197,11 @@ final class AppState: ObservableObject {
     @Published var hovered: URL? = nil
     @Published var hoveredButton: String? = nil
     @Published var jelly: [String: Int] = [:]
+    @Published var ripple: [String: Int] = [:]
 
     func poke(_ key: String) {
         jelly[key, default: 0] += 1
+        ripple[key, default: 0] += 1
     }
     @Published var isPinned = false
 
