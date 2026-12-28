@@ -211,6 +211,17 @@ struct ExpandedView: View {
                 .foregroundStyle(Color.mintAccent.opacity(0.95))
                 .padding(.horizontal, 10).padding(.vertical, 5)
             }.buttonStyle(GlassButton(state: s, key: "guide", tint: .mintAccent, fill: 0.15, kind: .capsule))
+            Button { s.toggleGuard() } label: {
+                Image(systemName: s.guardEnabled ? "hand.raised.fill" : "hand.raised.slash")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(s.guardEnabled ? Color.mintAccent : .white.opacity(0.40))
+                    .frame(width: 28, height: 24)
+            }.buttonStyle(GlassButton(state: s, key: "guard",
+                                      tint: s.guardEnabled ? .mintAccent : .white,
+                                      fill: s.guardEnabled ? 0.18 : 0.07, radius: 8))
+            .help(s.guardEnabled
+                  ? "防误触已开：需停留才展开、确认有延迟、高风险需长按。点击关闭"
+                  : "防误触已关：扫过即展开、确认无延迟。点击开启")
             Button { s.requestTogglePin?() } label: {
                 Image(systemName: s.isPinned ? "pin.fill" : "pin")
                     .font(.system(size: 10, weight: .semibold))
@@ -386,7 +397,7 @@ struct ExpandedView: View {
                 }
                 Button {
                     s.requestExpand?()
-                    s.showConfirm = true
+                    s.openConfirm()
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.down.to.line.compact")
@@ -677,18 +688,13 @@ struct ConfirmSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 10) {
-                    Button { s.showConfirm = false } label: {
+                    Button { s.closeConfirm() } label: {
                         Text("取消")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.white.opacity(0.75))
                             .frame(maxWidth: .infinity).padding(.vertical, 10)
                     }.buttonStyle(GlassButton(state: s, key: "cancel", fill: 0.11, kind: .capsule))
-                    Button { s.performTrash() } label: {
-                        Text("确认移入")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    }.buttonStyle(GlassButton(state: s, key: "confirm", tint: .mintAccent, fill: 0.90, kind: .capsule))
+                    ConfirmActionButton()
                 }
             }
             .padding(18)
@@ -1044,5 +1050,75 @@ struct WaterRipple: View {
             .clipShape(shape)
         }
         .allowsHitTesting(false)
+    }
+}
+
+struct ConfirmActionButton: View {
+    @EnvironmentObject var s: AppState
+
+    var label: String {
+        if !s.confirmArmed { return "稍候…" }
+        if s.needsHold { return s.holdActive ? "继续按住…" : "长按确认移入" }
+        return "确认移入"
+    }
+
+    var body: some View {
+        let armed = s.confirmArmed
+        let tint = Color.mintAccent
+        let base: Double = armed ? 0.90 : 0.22
+        GeometryReader { g in
+            ZStack {
+                Capsule(style: .continuous).fill(tint.opacity(base))
+                Capsule(style: .continuous)
+                    .fill(LinearGradient(colors: [Color.white.opacity(armed ? 0.12 : 0.05), Color.clear],
+                                         startPoint: .top, endPoint: .center))
+                if s.needsHold && s.holdProgress > 0 {
+                    HStack(spacing: 0) {
+                        Capsule(style: .continuous)
+                            .fill(Color.white.opacity(0.30))
+                            .frame(width: g.size.width * s.holdProgress)
+                        Spacer(minLength: 0)
+                    }
+                }
+                HStack(spacing: 5) {
+                    if s.needsHold && armed {
+                        Image(systemName: s.holdActive ? "hand.point.up.left.fill" : "hand.point.up.left")
+                            .font(.system(size: 10, weight: .semibold))
+                    } else if !armed {
+                        Image(systemName: "hourglass")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    Text(label)
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(armed ? Color.black : Color.white.opacity(0.5))
+            }
+            .overlay {
+                Capsule(style: .continuous)
+                    .stroke(LinearGradient(colors: [tint.opacity(armed ? 0.45 : 0.14), tint.opacity(0.06)],
+                                           startPoint: .top, endPoint: .bottom), lineWidth: 0.7)
+            }
+            .scaleEffect(s.holdActive ? 0.975 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: s.holdActive)
+            .animation(.easeOut(duration: 0.20), value: armed)
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard armed else { return }
+                        if s.needsHold { s.beginHold() }
+                    }
+                    .onEnded { _ in
+                        guard armed else { return }
+                        if s.needsHold {
+                            s.cancelHold()
+                        } else {
+                            s.performTrash()
+                        }
+                    }
+            )
+        }
+        .frame(height: 36)
+        .frame(maxWidth: .infinity)
     }
 }

@@ -47,7 +47,9 @@ final class NotchController: NSObject {
     var timer: Timer?
     var expanded = false
     var pinned = false
-    var collapseWork: DispatchWorkItem?
+    var outsideSince: Double?
+    var trace = false
+    var intent = HoverIntent()
 
     let collapsedW: CGFloat = 0
     let expandedW: CGFloat = 440
@@ -116,26 +118,30 @@ final class NotchController: NSObject {
     func track() {
         guard let s = NotchGeometry.screen(), !state.isBusyModal else { return }
         let m = NSEvent.mouseLocation
+        let now = ProcessInfo.processInfo.systemUptime
         if !expanded {
-            if NotchGeometry.hotZone(s).contains(m) { setExpanded(true) }
-        } else if !pinned {
-            let f = panel.frame.insetBy(dx: -26, dy: -26)
-            if !f.contains(m) {
-                if collapseWork == nil {
-                    let work = DispatchWorkItem { [weak self] in
-                        self?.collapseWork = nil
-                        guard let self = self, !self.pinned else { return }
-                        let mm = NSEvent.mouseLocation
-                        if !self.panel.frame.insetBy(dx: -26, dy: -26).contains(mm) {
-                            self.setExpanded(false)
-                        }
-                    }
-                    collapseWork = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+            outsideSince = nil
+            let inside = NotchGeometry.hotZone(s).contains(m)
+            if state.guardEnabled {
+                let fire = intent.feed(inside: inside, p: CGPoint(x: m.x, y: m.y), t: now)
+                if trace {
+                    print(String(format: "TRACE t=%.3f inside=%@ m=(%.0f,%.0f) fire=%@",
+                                 now, inside ? "Y" : "N", m.x, m.y, fire ? "Y" : "N"))
                 }
-            } else {
-                collapseWork?.cancel(); collapseWork = nil
+                if fire { setExpanded(true) }
+            } else if inside {
+                setExpanded(true)
             }
+            return
+        }
+        guard !pinned else { outsideSince = nil; return }
+        if NSEvent.pressedMouseButtons != 0 { outsideSince = nil; return }
+        let f = panel.frame.insetBy(dx: -26, dy: -26)
+        if f.contains(m) {
+            outsideSince = nil
+        } else {
+            if outsideSince == nil { outsideSince = now }
+            if now - outsideSince! >= 0.45 { setExpanded(false) }
         }
     }
 
@@ -144,6 +150,12 @@ final class NotchController: NSObject {
         if on == expanded { applyFrame(); return }
         expanded = on
         state.expanded = on
+        outsideSince = nil
+        if !on {
+            intent.noteCollapsed(at: ProcessInfo.processInfo.systemUptime)
+        } else {
+            intent.clearTracking()
+        }
         applyFrame()
     }
 
@@ -206,6 +218,68 @@ final class AppState: ObservableObject {
         ripple[key, default: 0] += 1
     }
     @Published var isPinned = false
+
+    @Published var guardEnabled = GuardSettings.enabled {
+        didSet { GuardSettings.enabled = guardEnabled }
+    }
+    @Published var confirmArmed = false
+    @Published var holdProgress: Double = 0
+    @Published var holdActive = false
+    var holdGate = HoldGate()
+    var holdTimer: Timer?
+    var armWork: DispatchWorkItem?
+
+    var needsHold: Bool { guardEnabled && !selectedHigh.isEmpty }
+
+    func toggleGuard() {
+        guardEnabled.toggle()
+        if !guardEnabled { confirmArmed = true; cancelHold() }
+    }
+
+    func openConfirm() {
+        requestExpand?()
+        showConfirm = true
+        cancelHold()
+        armWork?.cancel()
+        if guardEnabled {
+            confirmArmed = false
+            let w = DispatchWorkItem { [weak self] in self?.confirmArmed = true }
+            armWork = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.60, execute: w)
+        } else {
+            confirmArmed = true
+        }
+    }
+
+    func closeConfirm() {
+        armWork?.cancel()
+        cancelHold()
+        showConfirm = false
+    }
+
+    func beginHold() {
+        guard needsHold, confirmArmed, !working else { return }
+        holdGate.begin(ProcessInfo.processInfo.systemUptime)
+        holdActive = true
+        holdTimer?.invalidate()
+        holdTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] _ in
+            guard let self = self, self.holdActive else { return }
+            let t = ProcessInfo.processInfo.systemUptime
+            self.holdProgress = self.holdGate.progress(t)
+            if self.holdGate.isComplete(t) {
+                self.cancelHold()
+                self.performTrash()
+            }
+        }
+    }
+
+    func cancelHold() {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        holdGate.cancel()
+        holdActive = false
+        holdProgress = 0
+    }
 
     var onGeometryChange: (() -> Void)?
     var requestExpand: (() -> Void)?
@@ -285,8 +359,12 @@ final class AppState: ObservableObject {
     }
 
     func performTrash() {
+        guard !working else { return }
+        if guardEnabled && !confirmArmed { return }
         let targets = selectedItems.filter { $0.category != .trash }.map { $0.url }
         guard !targets.isEmpty else { return }
+        armWork?.cancel()
+        cancelHold()
         showConfirm = false
         working = true
         workDone = 0

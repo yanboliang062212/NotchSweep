@@ -7,7 +7,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 swiftc -swift-version 5 -O \
   -o "$APP/Contents/MacOS/NotchSweep" \
-  Sources/Model.swift Sources/NotchWindow.swift Sources/UI.swift Sources/main.swift
+  Sources/Model.swift Sources/Guard.swift Sources/NotchWindow.swift Sources/UI.swift Sources/main.swift
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

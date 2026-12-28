@@ -69,6 +69,7 @@ render(RootView().environmentObject(s2), w: 440, h: 532, to: "/tmp/ui_allselecte
 
 let s3 = sample()
 s3.showConfirm = true
+s3.confirmArmed = true
 s3.selected = Set(s3.items.filter { $0.category != .trash }.prefix(4).map { $0.url })
 render(RootView().environmentObject(s3), w: 440, h: 532, to: "/tmp/ui_confirm.png")
 
@@ -82,6 +83,7 @@ render(RootView().environmentObject(s5), w: 440, h: 532, to: "/tmp/ui_guide.png"
 
 let s6 = sample()
 s6.showConfirm = true
+s6.confirmArmed = true
 s6.selected = Set(s6.items.filter { $0.category != .trash }.prefix(3).map { $0.url })
 s6.selected.insert(s6.items.first { $0.name == "com.tencent.xinWeChat" }!.url)
 render(RootView().environmentObject(s6), w: 440, h: 532, to: "/tmp/ui_confirm_high.png")

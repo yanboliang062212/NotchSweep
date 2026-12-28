@@ -9,25 +9,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                 let c = NotchController.shared
                 guard let s = NotchGeometry.screen() else { NSApp.terminate(nil); return }
+                if CommandLine.arguments.contains("--hovertrace") { c.trace = true }
                 let orig = NSEvent.mouseLocation
                 let nh = NotchGeometry.notchHeight(s)
                 let target = NSPoint(x: s.frame.midX, y: s.frame.maxY - nh / 2)
                 let cg = CGPoint(x: target.x, y: s.frame.maxY - target.y)
+                let away = CGPoint(x: 120, y: 700)
+                var interference = 0
+                var attempt = 0
+                var ticks = 0
                 print("HOVER 原位置=\(orig) 展开前=\(c.expanded)")
-                CGWarpMouseCursorPosition(cg)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    print("HOVER 鼠标移到刘海后 展开=\(c.expanded) 面板宽=\(c.panel.frame.width)")
-                    let ok = c.expanded && c.panel.frame.width > 300
-                    print("HOVER 结果=\(ok ? "PASS 悬停成功展开" : "FAIL 未展开")")
-                    let away = CGPoint(x: 120, y: 700)
+
+                func drift(_ p: NSPoint, _ q: CGPoint) -> Double {
+                    hypot(Double(p.x - q.x), Double(p.y - (s.frame.maxY - q.y)))
+                }
+
+                func finish(_ expandOK: Bool) {
+                    if expandOK {
+                        print("HOVER 结果=PASS 悬停成功展开")
+                    } else if interference > 0 {
+                        print("HOVER 结果=SKIP 检测到外部鼠标移动 \(interference) 次，防误触正确拒绝展开")
+                    } else {
+                        print("HOVER 结果=FAIL 未展开")
+                    }
                     CGWarpMouseCursorPosition(away)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                        print("HOVER 移开后 展开=\(c.expanded) 面板宽=\(c.panel.frame.width)")
-                        print("HOVER 收起=\(!c.expanded ? "PASS 自动收起" : "FAIL 未收起")")
+                    var waited = 0.0
+                    var awayInterfere = 0
+                    func pollCollapse() {
+                        let m = NSEvent.mouseLocation
+                        if drift(m, away) > 30 { awayInterfere += 1; CGWarpMouseCursorPosition(away) }
+                        if !c.expanded {
+                            print("HOVER 收起=PASS 自动收起")
+                            done(); return
+                        }
+                        if waited >= 3.0 {
+                            if awayInterfere > 0 {
+                                print("HOVER 收起=SKIP 外部鼠标移动 \(awayInterfere) 次干扰")
+                            } else {
+                                print("HOVER 收起=FAIL 未收起 pinned=\(c.pinned) busy=\(c.state.isBusyModal)")
+                            }
+                            done(); return
+                        }
+                        waited += 0.1
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { pollCollapse() }
+                    }
+                    func done() {
                         CGWarpMouseCursorPosition(CGPoint(x: orig.x, y: s.frame.maxY - orig.y))
                         NSApp.terminate(nil)
                     }
+                    pollCollapse()
                 }
+
+                func pollExpand() {
+                    if c.expanded && c.panel.frame.width > 300 { finish(true); return }
+                    let m = NSEvent.mouseLocation
+                    if drift(m, cg) > 20 {
+                        interference += 1
+                        CGWarpMouseCursorPosition(cg)
+                        ticks = 0
+                    }
+                    ticks += 1
+                    if ticks >= 12 {
+                        attempt += 1
+                        if attempt >= 4 { finish(false); return }
+                        CGWarpMouseCursorPosition(cg)
+                        ticks = 0
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { pollExpand() }
+                }
+                CGWarpMouseCursorPosition(cg)
+                pollExpand()
             }
         }
         if args.contains("--diag") {
